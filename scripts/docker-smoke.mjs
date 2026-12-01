@@ -17,20 +17,27 @@ function docker(args, required = true) {
 }
 
 async function waitHealthy() {
-  const mapped = docker(["port", container, "9001/tcp"]).split("\n")[0];
-  const baseUrl = `http://${mapped}`;
+  let baseUrl = "";
   for (let attempt = 0; attempt < 45; attempt++) {
     try {
-      const response = await fetch(`${baseUrl}/api/auth/status`, {
-        signal: AbortSignal.timeout(2000),
-      });
-      if (response.ok) return baseUrl;
+      if (!baseUrl) {
+        const mapped = docker(["port", container, "9001/tcp"]).split("\n")[0];
+        if (mapped) baseUrl = `http://${mapped}`;
+      }
+      if (baseUrl) {
+        const response = await fetch(`${baseUrl}/api/auth/status`, {
+          signal: AbortSignal.timeout(2000),
+        });
+        if (response.ok) return baseUrl;
+      }
     } catch {
-      // retry
+      // retry until timeout
     }
     await setTimeout(1000);
   }
-  throw new Error("Container did not become healthy");
+  const containerLogs = docker(["logs", container], false);
+  const psStatus = docker(["ps", "-a", "--filter", `name=${container}`, "--format", "{{.Status}}"], false);
+  throw new Error(`Container did not become healthy (status: ${psStatus})\nLogs:\n${containerLogs}`);
 }
 
 async function apiRequest(baseUrl, path, expectedStatus, { method = "GET", body, cookie } = {}) {
@@ -59,6 +66,10 @@ function startContainer() {
     "/tmp:rw,noexec,nosuid,size=64m",
     "--cap-drop",
     "ALL",
+    "--cap-add",
+    "SETUID",
+    "--cap-add",
+    "SETGID",
     "--security-opt",
     "no-new-privileges:true",
     "--init",
