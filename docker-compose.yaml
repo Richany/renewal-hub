@@ -1,0 +1,38 @@
+services:
+  renewal-hub:
+    image: ghcr.io/richany/renewal-hub:latest
+    # 如需在本地从源码构建，可取消下面 build 的注释：
+    # build: .
+    container_name: renewal-hub
+    restart: unless-stopped
+    init: true
+    read_only: true
+    stop_grace_period: 20s
+    pids_limit: 256
+    ports:
+      - "9001:9001"
+    environment:
+      TZ: Asia/Shanghai
+      DATA_DIR: /app/data
+      COOKIE_SECURE: "false"
+      BACKUP_RETENTION_DAYS: "30"
+      RENEWAL_HUB_AUTH_DISABLED: "false"
+    volumes:
+      # 持久化 SQLite 数据库与每日 JSON 自动备份目录。
+      # 容器内部默认以 UID/GID 1001:1001 运行，请确保宿主机目录对其可读写。
+      - "./data:/app/data"
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - renewal_bridge
+
+networks:
+  renewal_bridge:
+    driver: bridge

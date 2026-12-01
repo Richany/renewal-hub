@@ -1,0 +1,16 @@
+node_modules/
+.next/
+out/
+coverage/
+data/
+data-backup/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+.env
+.env.*
+!.env.example
+.DS_Store
+._*
+next-env.d.ts
+*.tsbuildinfo
