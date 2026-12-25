@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -223,4 +224,21 @@ test("API token supports generation, env fallback, web override, hashed storage 
 
   delete process.env.API_TOKEN;
   assert.equal(getApiTokenStatus().configured, false);
+});
+
+test("scripts/admin.mjs generate-api-token and revoke-api-token work end-to-end", () => {
+  const output = execFileSync("node", ["scripts/admin.mjs", "generate-api-token"], {
+    env: { ...process.env, DATA_DIR: tempDir },
+    encoding: "utf8",
+  });
+  const match = output.match(/^(rh_tok_[A-Za-z0-9_-]+)$/m);
+  assert.ok(match, `Expected rh_tok_ token in output:\n${output}`);
+  const cliToken = match[1];
+  assert.equal(verifyApiTokenValue(cliToken), true);
+
+  execFileSync("node", ["scripts/admin.mjs", "revoke-api-token"], {
+    env: { ...process.env, DATA_DIR: tempDir },
+    encoding: "utf8",
+  });
+  assert.equal(verifyApiTokenValue(cliToken), false);
 });

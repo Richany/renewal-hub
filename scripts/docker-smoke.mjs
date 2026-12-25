@@ -225,6 +225,29 @@ try {
   ]);
   assert.ok(adminList.includes("smokeadmin"), "admin.mjs list should output smokeadmin");
 
+  const cliTokenOutput = docker([
+    "exec",
+    "--user",
+    "renewal",
+    container,
+    "node",
+    "scripts/admin.mjs",
+    "generate-api-token",
+  ]);
+  const cliTokenMatch = cliTokenOutput.match(/^(rh_tok_[A-Za-z0-9_-]+)$/m);
+  assert.ok(cliTokenMatch, "admin.mjs generate-api-token should print a rh_tok_ token");
+  const cliHeaders = { Authorization: `Bearer ${cliTokenMatch[1]}` };
+  const cliGetRes = await fetch(`${baseUrl}/api/items`, {
+    signal: AbortSignal.timeout(10_000),
+    headers: cliHeaders,
+  });
+  assert.equal(cliGetRes.status, 200);
+  const cliBlockedRes = await fetch(`${baseUrl}/api/backup`, {
+    signal: AbortSignal.timeout(10_000),
+    headers: cliHeaders,
+  });
+  assert.equal(cliBlockedRes.status, 403);
+
   console.log("PASS container smoke test: setup, auth cookie, item persistence across restart, admin CLI");
 } finally {
   docker(["rm", "-f", container], false);

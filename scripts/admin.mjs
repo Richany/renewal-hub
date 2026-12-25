@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID, scryptSync } from "node:crypto";
+import { createHash, randomBytes, randomUUID, scryptSync } from "node:crypto";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -14,12 +14,16 @@ function usage() {
   node scripts/admin.mjs create-admin 用户名
   node scripts/admin.mjs reset-password [用户名]
   node scripts/admin.mjs unlock [用户名]
+  node scripts/admin.mjs generate-api-token
+  node scripts/admin.mjs revoke-api-token
 
 说明：
-  list            查看现有管理员用户名
-  create-admin    创建一个新的管理员账户
-  reset-password  交互式重设密码，并让该账户的全部旧会话失效
-  unlock          清除连续登录失败产生的临时锁定
+  list                查看现有管理员用户名
+  create-admin        创建一个新的管理员账户
+  reset-password      交互式重设密码，并让该账户的全部旧会话失效
+  unlock              清除连续登录失败产生的临时锁定
+  generate-api-token  生成新的 API Token（旧 Token 自动失效，明文仅本次显示）
+  revoke-api-token    吊销当前网页/CLI 生成的 API Token
 `);
 }
 
@@ -172,6 +176,49 @@ async function main() {
         throw error;
       }
       console.log(`密码已更新；管理员“${user.username}”的旧登录会话已全部失效。`);
+      return;
+    }
+
+    if (command === "generate-api-token") {
+      const token = `rh_tok_${randomBytes(24).toString("base64url")}`;
+      const hash = createHash("sha256").update(token).digest("hex");
+      const preview = `${token.slice(0, 11)}...${token.slice(-4)}`;
+      const updatedAt = new Date().toISOString();
+
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const upsert = db.prepare(
+          "INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        );
+        upsert.run("api_token_hash", hash);
+        upsert.run("api_token_preview", preview);
+        upsert.run("api_token_updated_at", updatedAt);
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+
+      console.log("已生成新的 API Token（仅本次显示，旧的网页/CLI Token 已失效）：");
+      console.log(token);
+      console.log("调用请求头：Authorization: Bearer <Token>");
+      return;
+    }
+
+    if (command === "revoke-api-token") {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        db.prepare("DELETE FROM settings WHERE key IN (?,?,?)").run(
+          "api_token_hash",
+          "api_token_preview",
+          "api_token_updated_at",
+        );
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+      console.log("当前网页/CLI 生成的 API Token 已吊销。");
       return;
     }
 

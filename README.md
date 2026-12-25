@@ -99,6 +99,11 @@ Bark 设备 Key 会保存在数据库配置中，并随网页 JSON 导出一起�
 - 数据库仅保存 Token 的 SHA-256 哈希和脱敏预览，明文仅在生成时展示一次。
 - 调用方式：在请求头携带 `Authorization: Bearer <Token>`，可直接读写 `/api/items`、`/api/insights`、`/api/reminders`、`/api/accounts`、`/api/categories`、`/api/payment-methods` 等业务接口。
 - 高危接口（`/api/auth/security`、`/api/auth/sessions/*`、`/api/backup`、`/api/notifications/channels`、`/api/settings/api-token`）拒绝 API Token 访问（返回 HTTP `403`），仅限网页登录操作。
+- 也可在容器命令行直接生成/吊销：
+  ```bash
+  docker compose exec --user renewal renewal-hub node scripts/admin.mjs generate-api-token
+  docker compose exec --user renewal renewal-hub node scripts/admin.mjs revoke-api-token
+  ```
 
 ### 忘记管理员账户
 
