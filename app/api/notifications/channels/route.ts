@@ -1,4 +1,4 @@
-import { requireUser } from "@/lib/auth";
+import { requireSessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { apiError, ok, readJson } from "@/lib/http";
 import { publicNotificationChannel, readBarkConfig, sendBarkTest } from "@/lib/notifications";
@@ -10,7 +10,7 @@ const PROVIDERS = ["web", "email", "telegram", "bark", "wecom", "webhook"] as co
 
 export async function GET() {
   try {
-    await requireUser();
+    await requireSessionUser();
     const now = new Date().toISOString();
     db.prepare(
       `INSERT OR IGNORE INTO notification_channels
@@ -37,7 +37,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    await requireUser();
+    await requireSessionUser();
     const body = await readJson(request);
 
     if (body.action === "test") {

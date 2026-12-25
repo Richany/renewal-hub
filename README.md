@@ -93,6 +93,13 @@ Bark 设备 Key 会保存在数据库配置中，并随网页 JSON 导出一起�
 - 连续登录失败 5 次后锁定 15 分钟
 - 设置页可以查看成功/失败记录、当前登录设备，并下线其他会话
 
+### API Token（供 Muse 等外部工具调用）
+
+- 在网页「设置 → API Token」中一键生成或吊销，也可在环境变量中配置 `API_TOKEN` 作为默认值（网页生成后会覆盖环境变量）。
+- 数据库仅保存 Token 的 SHA-256 哈希和脱敏预览，明文仅在生成时展示一次。
+- 调用方式：在请求头携带 `Authorization: Bearer <Token>`，可直接读写 `/api/items`、`/api/insights`、`/api/reminders`、`/api/accounts`、`/api/categories`、`/api/payment-methods` 等业务接口。
+- 高危接口（`/api/auth/security`、`/api/auth/sessions/*`、`/api/backup`、`/api/notifications/channels`、`/api/settings/api-token`）拒绝 API Token 访问（返回 HTTP `403`），仅限网页登录操作。
+
 ### 忘记管理员账户
 
 出于安全考虑，网页端不提供免验证的密码找回入口。请先登录 Docker 宿主机，进入项目目录，再使用容器内恢复工具：

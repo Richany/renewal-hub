@@ -150,6 +150,53 @@ try {
   assert.equal(itemsRes.data.items.length, 1);
   assert.equal(itemsRes.data.items[0].name, "Smoke Test Subscription");
 
+  const tokenGenRes = await apiRequest(baseUrl, "/api/settings/api-token", 200, {
+    method: "POST",
+    cookie,
+    body: { action: "generate" },
+  });
+  const apiToken = String(tokenGenRes.data.token || "");
+  assert.match(apiToken, /^rh_tok_/);
+
+  const bearerHeaders = { Authorization: `Bearer ${apiToken}` };
+  const tokenGetRes = await fetch(`${baseUrl}/api/items`, {
+    signal: AbortSignal.timeout(10_000),
+    headers: bearerHeaders,
+  });
+  assert.equal(tokenGetRes.status, 200);
+  const tokenGetData = await tokenGetRes.json();
+  assert.equal(tokenGetData.items.length, 1);
+
+  const tokenCreateRes = await fetch(`${baseUrl}/api/items`, {
+    method: "POST",
+    signal: AbortSignal.timeout(10_000),
+    headers: { ...bearerHeaders, "content-type": "application/json" },
+    body: JSON.stringify({
+      name: "Smoke API Token Item",
+      type: "manual",
+      next_due_date: "2027-02-01",
+      amount: 10,
+      currency: "CNY",
+      cycle_unit: "month",
+      cycle_interval: 1,
+      cycle_mode: "fixed",
+    }),
+  });
+  assert.equal(tokenCreateRes.status, 201);
+
+  for (const blockedPath of [
+    "/api/backup",
+    "/api/auth/security",
+    "/api/settings/api-token",
+    "/api/notifications/channels",
+  ]) {
+    const blockedRes = await fetch(`${baseUrl}${blockedPath}`, {
+      signal: AbortSignal.timeout(10_000),
+      headers: bearerHeaders,
+    });
+    assert.equal(blockedRes.status, 403, `API Token must be blocked on ${blockedPath}`);
+  }
+
   docker(["restart", container]);
   baseUrl = await waitHealthy();
 
@@ -158,8 +205,14 @@ try {
   assert.equal(afterRestartStatus.data.user.username, "smokeadmin");
 
   const afterRestartItems = await apiRequest(baseUrl, "/api/items", 200, { cookie });
-  assert.equal(afterRestartItems.data.items.length, 1);
-  assert.equal(afterRestartItems.data.items[0].id, created.data.id);
+  assert.equal(afterRestartItems.data.items.length, 2);
+  assert.ok(afterRestartItems.data.items.some((item) => item.id === created.data.id));
+
+  const afterRestartTokenRes = await fetch(`${baseUrl}/api/items`, {
+    signal: AbortSignal.timeout(10_000),
+    headers: bearerHeaders,
+  });
+  assert.equal(afterRestartTokenRes.status, 200);
 
   const adminList = docker([
     "exec",

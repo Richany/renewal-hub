@@ -22,6 +22,9 @@ const { cleanItemInput } = await import("../lib/items.ts");
 const { listRates } = await import("../lib/rates.ts");
 const { publicNotificationChannel, readBarkConfig } = await import("../lib/notifications.ts");
 const { addCycle, addDays, todayInShanghai } = await import("../lib/cycles.ts");
+const { generateApiToken, getApiTokenStatus, revokeApiToken, verifyApiTokenValue } = await import(
+  "../lib/api-token.ts"
+);
 
 test.after(() => {
   db.close();
@@ -189,4 +192,35 @@ test("Bark notification config redacts device key in publicNotificationChannel",
   });
   assert.equal(pub.config.keyConfigured, true);
   assert.equal("key" in pub.config, false);
+});
+
+test("API token supports generation, env fallback, web override, hashed storage and revocation", () => {
+  delete process.env.API_TOKEN;
+  assert.equal(getApiTokenStatus().configured, false);
+  assert.equal(verifyApiTokenValue("anything"), false);
+
+  process.env.API_TOKEN = "env-test-token-123";
+  assert.equal(getApiTokenStatus().source, "env");
+  assert.equal(verifyApiTokenValue("env-test-token-123"), true);
+  assert.equal(verifyApiTokenValue("wrong-token"), false);
+
+  const generated = generateApiToken();
+  assert.match(generated.token, /^rh_tok_/);
+  assert.equal(generated.status.source, "web");
+  assert.equal(verifyApiTokenValue(generated.token), true);
+  assert.equal(verifyApiTokenValue("env-test-token-123"), false);
+
+  const storedValues = db
+    .prepare("SELECT key,value FROM settings WHERE key LIKE 'api_token_%'")
+    .all() as Array<{ key: string; value: string }>;
+  assert.ok(storedValues.some((row) => row.key === "api_token_hash"));
+  assert.ok(storedValues.every((row) => row.value !== generated.token));
+
+  const afterRevoke = revokeApiToken();
+  assert.equal(afterRevoke.source, "env");
+  assert.equal(verifyApiTokenValue(generated.token), false);
+  assert.equal(verifyApiTokenValue("env-test-token-123"), true);
+
+  delete process.env.API_TOKEN;
+  assert.equal(getApiTokenStatus().configured, false);
 });

@@ -1,5 +1,6 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { verifyApiTokenValue } from "./api-token.ts";
 import { db } from "./db.ts";
 import type { SecurityOverview } from "./types.ts";
 
@@ -225,6 +226,21 @@ export async function currentUser() {
     : null;
 }
 
+async function readApiTokenUser() {
+  const auth = (await headers()).get("authorization") || "";
+  const match = auth.match(/^Bearer\s+(.+)$/i);
+  const candidate = match?.[1]?.trim() || "";
+  if (!candidate || !verifyApiTokenValue(candidate)) return null;
+  const firstUser = db
+    .prepare("SELECT id,username FROM users ORDER BY created_at LIMIT 1")
+    .get() as { id: string; username: string } | undefined;
+  return {
+    id: firstUser?.id || "api-token",
+    username: firstUser?.username || "api-token",
+    sessionId: "",
+  };
+}
+
 export async function requireUser() {
   if (isAuthDisabled()) {
     return (
@@ -236,12 +252,31 @@ export async function requireUser() {
     );
   }
   const user = await currentUser();
-  if (!user) throw new Error("UNAUTHORIZED");
-  return user;
+  if (user) return user;
+  const tokenUser = await readApiTokenUser();
+  if (tokenUser) return tokenUser;
+  throw new Error("UNAUTHORIZED");
+}
+
+export async function requireSessionUser() {
+  if (isAuthDisabled()) {
+    return (
+      (await currentUser()) || {
+        id: "preview-user",
+        username: "preview",
+        sessionId: "preview-session",
+      }
+    );
+  }
+  const user = await currentUser();
+  if (user) return user;
+  const tokenUser = await readApiTokenUser();
+  if (tokenUser) throw new Error("FORBIDDEN_API_TOKEN");
+  throw new Error("UNAUTHORIZED");
 }
 
 export async function securityOverview(): Promise<SecurityOverview> {
-  const user = await requireUser();
+  const user = await requireSessionUser();
   const sessions = db
     .prepare(
       `SELECT id,ip_address,user_agent,created_at,last_seen_at,expires_at
@@ -275,13 +310,13 @@ export async function securityOverview(): Promise<SecurityOverview> {
 }
 
 export async function revokeSession(sessionId: string) {
-  const user = await requireUser();
+  const user = await requireSessionUser();
   db.prepare("DELETE FROM sessions WHERE id=? AND user_id=?").run(sessionId, user.id);
   return { revoked: true, current: sessionId === user.sessionId };
 }
 
 export async function revokeOtherSessions() {
-  const user = await requireUser();
+  const user = await requireSessionUser();
   const res = db
     .prepare("DELETE FROM sessions WHERE user_id=? AND id!=?")
     .run(user.id, user.sessionId);

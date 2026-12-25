@@ -221,6 +221,14 @@ export interface NotificationChannelPublic {
   updated_at: string;
 }
 
+export interface ApiTokenStatus {
+  configured: boolean;
+  source: "web" | "env" | "none";
+  preview: string;
+  updatedAt: string | null;
+  envConfigured: boolean;
+}
+
 export interface SecurityOverview {
   currentSessionId: string;
   sessions: Array<{

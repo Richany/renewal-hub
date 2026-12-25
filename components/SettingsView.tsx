@@ -5,16 +5,20 @@ import {
   BellRing,
   Check,
   CircleDollarSign,
+  Copy,
   Download,
+  KeyRound,
   LockKeyhole,
   LogOut,
   RefreshCw,
   Terminal,
+  Trash2,
   Upload,
   UsersRound,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type {
+  ApiTokenStatus,
   ExchangeRateRow,
   NotificationChannelPublic,
   SecurityOverview,
@@ -32,6 +36,8 @@ export function SettingsView({
   notify: (message: string) => void;
 }) {
   const [security, setSecurity] = useState<SecurityOverview | null>(null);
+  const [apiTokenStatus, setApiTokenStatus] = useState<ApiTokenStatus | null>(null);
+  const [generatedToken, setGeneratedToken] = useState("");
   const [channels, setChannels] = useState<NotificationChannelPublic[]>([]);
   const [bark, setBark] = useState({
     id: "bark-default",
@@ -46,6 +52,7 @@ export function SettingsView({
 
   const loadSettingsData = useCallback(() => {
     void apiFetch<SecurityOverview>("/api/auth/security").then(setSecurity);
+    void apiFetch<ApiTokenStatus>("/api/settings/api-token").then(setApiTokenStatus);
     void apiFetch<{ channels: NotificationChannelPublic[] }>("/api/notifications/channels").then(
       (res) => {
         setChannels(res.channels);
@@ -127,6 +134,56 @@ export function SettingsView({
       notify("Bark 测试推送已发送");
     } catch (err) {
       notify(err instanceof Error ? err.message : "Bark 测试推送失败");
+    }
+  }
+
+  async function generateToken() {
+    if (
+      apiTokenStatus?.source === "web" &&
+      !confirm("重新生成会立即使当前 API Token 失效，确定继续吗？")
+    ) {
+      return;
+    }
+    try {
+      const res = await apiFetch<{ token: string; status: ApiTokenStatus }>(
+        "/api/settings/api-token",
+        {
+          method: "POST",
+          body: JSON.stringify({ action: "generate" }),
+        },
+      );
+      setGeneratedToken(res.token);
+      setApiTokenStatus(res.status);
+      notify("API Token 已生成，请及时复制保存");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "生成 API Token 失败");
+    }
+  }
+
+  async function revokeToken() {
+    if (!confirm("吊销后使用该网页 API Token 的客户端将无法访问，确定继续吗？")) {
+      return;
+    }
+    try {
+      const res = await apiFetch<{ status: ApiTokenStatus }>("/api/settings/api-token", {
+        method: "POST",
+        body: JSON.stringify({ action: "revoke" }),
+      });
+      setGeneratedToken("");
+      setApiTokenStatus(res.status);
+      notify("网页 API Token 已吊销");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "吊销 API Token 失败");
+    }
+  }
+
+  async function copyGeneratedToken() {
+    if (!generatedToken) return;
+    try {
+      await navigator.clipboard.writeText(generatedToken);
+      notify("已复制 API Token");
+    } catch {
+      notify("复制失败，请手动选中上方 Token 复制");
     }
   }
 
@@ -285,6 +342,62 @@ export function SettingsView({
               推送内容包含事项名称、剩余或逾期天数、计划日期和领取窗口；若事项填写了服务入口，点击通知还可以直接打开该网址。
             </small>
           </div>
+        </section>
+
+        <section className="settings-card glass-panel span-2-card">
+          <h3>
+            <KeyRound size={17} />
+            API Token
+          </h3>
+          <p>
+            供 Muse 等外部客户端通过 Bearer Token 鉴权读写订阅、提醒、统计等业务接口；登录安全、备份恢复、提醒渠道和 Token 管理接口仅限网页登录后操作。
+          </p>
+          <div className="channel-list">
+            <span>
+              <KeyRound size={15} />
+              <strong>
+                {apiTokenStatus?.source === "web"
+                  ? `网页生成（${apiTokenStatus.preview}）`
+                  : apiTokenStatus?.source === "env"
+                    ? apiTokenStatus.preview
+                    : "尚未配置 Token"}
+              </strong>
+              <em>{apiTokenStatus?.configured ? "已启用" : "未配置"}</em>
+            </span>
+          </div>
+          <div className="button-row">
+            <button className="primary-button" onClick={() => void generateToken()}>
+              <KeyRound size={15} />
+              {apiTokenStatus?.source === "web" ? "重新生成 API Token" : "生成 API Token"}
+            </button>
+            {apiTokenStatus?.source === "web" && (
+              <button
+                className="secondary-button danger-text"
+                onClick={() => void revokeToken()}
+              >
+                <Trash2 size={15} />
+                吊销网页 Token
+              </button>
+            )}
+          </div>
+          {generatedToken && (
+            <div className="token-reveal">
+              <strong>新生成的 API Token（仅展示这一次，离开或刷新后不再回显）</strong>
+              <div className="token-reveal-row">
+                <code>{generatedToken}</code>
+                <button
+                  className="secondary-button compact"
+                  onClick={() => void copyGeneratedToken()}
+                >
+                  <Copy size={14} />
+                  复制
+                </button>
+              </div>
+            </div>
+          )}
+          <small className="field-help">
+            请求头携带 Authorization: Bearer &lt;Token&gt;，可直接读写 /api/items、/api/insights、/api/reminders 等业务接口；也可通过环境变量 API_TOKEN 配置初始 Token（网页生成后会覆盖环境变量）。
+          </small>
         </section>
 
         <section className="settings-card glass-panel span-2-card">

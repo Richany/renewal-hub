@@ -1859,6 +1859,33 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   display:block;
   overflow:hidden
 }
+.token-reveal {
+  border:1px solid color-mix(in srgb, var(--primary) 26%, var(--border));
+  background:var(--surface-strong);
+  border-radius:10px;
+  margin-top:12px;
+  padding:12px
+}
+.token-reveal strong {
+  font-size:12px;
+  display:block
+}
+.token-reveal-row {
+  align-items:center;
+  gap:10px;
+  margin-top:8px;
+  display:flex
+}
+.token-reveal-row code {
+  border:1px solid var(--border);
+  background:var(--surface-soft);
+  border-radius:8px;
+  flex:1;
+  min-width:0;
+  overflow-wrap:anywhere;
+  padding:8px 10px;
+  font-size:12px
+}
 .empty-state {
   min-height:180px;
   color:var(--muted);

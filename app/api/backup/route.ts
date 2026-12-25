@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { SQLInputValue } from "node:sqlite";
-import { requireUser } from "@/lib/auth";
+import { requireSessionUser } from "@/lib/auth";
 import { backupTables, dataDir, db, snapshotData } from "@/lib/db";
 import { apiError, ok, readJson } from "@/lib/http";
 
@@ -9,7 +9,7 @@ export const runtime = "nodejs";
 
 export async function GET() {
   try {
-    await requireUser();
+    await requireSessionUser();
     return ok(snapshotData(), {
       headers: {
         "Content-Disposition": `attachment; filename="renewal-hub-${new Date().toISOString().slice(0, 10)}.json"`,
@@ -22,7 +22,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    await requireUser();
+    await requireSessionUser();
     const payload = await readJson<{
       format?: string;
       data?: Record<string, Array<Record<string, SQLInputValue>>>;

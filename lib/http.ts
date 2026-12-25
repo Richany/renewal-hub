@@ -17,8 +17,14 @@ export function ok<T>(data: T, init?: ResponseInit) {
 
 export function apiError(error: unknown) {
   const message = error instanceof Error ? error.message : "请求失败";
-  return NextResponse.json(
-    { error: message === "UNAUTHORIZED" ? "请先登录" : message },
-    { status: message === "UNAUTHORIZED" ? 401 : 400 },
-  );
+  if (message === "UNAUTHORIZED") {
+    return NextResponse.json({ error: "请先登录" }, { status: 401 });
+  }
+  if (message === "FORBIDDEN_API_TOKEN") {
+    return NextResponse.json(
+      { error: "该接口不支持 API Token 访问，请在网页登录后操作" },
+      { status: 403 },
+    );
+  }
+  return NextResponse.json({ error: message }, { status: 400 });
 }
